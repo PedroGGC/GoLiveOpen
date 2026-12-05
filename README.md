@@ -35,8 +35,8 @@ irm https://raw.githubusercontent.com/PedroGGC/GoLiveOpen/main/Install-GoLiveOpe
 ```
 
 O script abre um menu com as opções:
-1. **Instalar / Reinstalar** — instala o WireSock SDK oficial (validado por SHA-256), configura o serviço do túnel e adiciona o **GoLiveOpen** ao seu Vencord já instalado (ou compila no seu checkout local do Vencord, se houver).
-2. **Atualizar** — baixa a versão mais recente pré-compilada (ou recompila seu checkout) e mantém o serviço ativo.
+1. **Instalar / Reinstalar** — instala o WireSock SDK oficial (validado por SHA-256), configura o serviço do túnel e adiciona o **GoLiveOpen** ao seu Vencord já instalado.
+2. **Atualizar** — baixa a versão mais recente pré-compilada e mantém o serviço ativo.
 3. **Desinstalar apenas o plugin e o túnel** — remove o plugin (restaurando o backup do Vencord) e o serviço do GoLiveOpen, mantendo o WireSock instalado.
 4. **Desinstalar tudo** — remove o plugin, o serviço, os arquivos de configuração e o WireSock.
 ---

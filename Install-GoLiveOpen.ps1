@@ -3,7 +3,6 @@ param(
     [ValidateSet("", "Install", "Update", "UninstallPlugin", "UninstallAll")]
     [string]$Action = "",
     [string]$ConfPath = "",
-    [string]$VencordDir = "",
     [string]$UserAppData = "",
     [string]$UserLocalAppData = "",
     [string]$LogFile = "",
@@ -22,7 +21,6 @@ $ServiceName = "wiresock-client-service"
 $DataDir = Join-Path $env:ProgramData "GoLiveOpen"
 $TargetConf = Join-Path $DataDir "discord.conf"
 
-$RepoRawBase = "https://raw.githubusercontent.com/PedroGGC/GoLiveOpen/main/plugin/goLiveOpen"
 $ReleaseDistUrl = "https://github.com/PedroGGC/GoLiveOpen/releases/latest/download/vencord-goliveopen-dist.zip"
 $ReleaseShaUrl = "https://github.com/PedroGGC/GoLiveOpen/releases/latest/download/vencord-goliveopen-dist.zip.sha256"
 
@@ -246,34 +244,6 @@ function ConvertTo-DiscordWireSockConf {
     return ($lines -join "`r`n") + "`r`n"
 }
 
-function Find-VencordCheckout {
-    param([string]$Hint)
-
-    $candidates = @($Hint, (Join-Path $PSScriptRoot "..\Vencord"), (Join-Path $env:USERPROFILE "Documents\vencord\Vencord"), (Join-Path $env:USERPROFILE "Vencord")) | Where-Object { $_ }
-    foreach ($dir in $candidates) {
-        $pkg = Join-Path $dir "package.json"
-        if ((Test-Path $pkg) -and (Test-Path (Join-Path $dir "src\userplugins"))) {
-            return (Resolve-Path $dir).Path
-        }
-    }
-    return $null
-}
-
-function Invoke-VencordBuild {
-    param([string]$VencordPath)
-
-    Write-Log "  Compilando Vencord (pnpm build --dev)..." "Cyan"
-    Push-Location $VencordPath
-    try {
-        $null = & pnpm build --dev 2>&1
-        if ($LASTEXITCODE -ne 0) {
-            throw "Falha ao compilar o Vencord (codigo $LASTEXITCODE)."
-        }
-    } finally {
-        Pop-Location
-    }
-}
-
 function Stop-DiscordIfRunning {
     $procs = Get-Process -Name "Discord" -ErrorAction SilentlyContinue
     if (-not $procs) { return $false }
@@ -294,29 +264,6 @@ function Launch-Discord {
         Write-Log "Abrindo Discord..." "Cyan"
     }
     Start-Process -FilePath $updateExe -ArgumentList @("--processStart", "Discord.exe") | Out-Null
-}
-
-function Install-VencordSourcePlugin {
-    param([string]$VencordPath, [switch]$PreferRemote)
-
-    Write-Log "  Copiando arquivos do plugin para $VencordPath\src\userplugins\goLiveOpen..." "Cyan"
-    $pluginDestDir = Join-Path $VencordPath "src\userplugins\goLiveOpen"
-    New-Item -ItemType Directory -Path $pluginDestDir -Force | Out-Null
-
-    foreach ($fileName in @("index.tsx", "native.ts")) {
-        $localFile = Join-Path $PSScriptRoot "plugin\goLiveOpen\$fileName"
-        $destFile = Join-Path $pluginDestDir $fileName
-        if (-not $PreferRemote -and (Test-Path $localFile)) {
-            Copy-Item -Path $localFile -Destination $destFile -Force
-        } else {
-            Invoke-WebRequest -Uri "$RepoRawBase/$fileName" -OutFile $destFile -UseBasicParsing
-        }
-    }
-
-    $wasRunning = Stop-DiscordIfRunning
-    Invoke-VencordBuild -VencordPath $VencordPath
-    Write-Log "Plugin instalado com sucesso!" "Green"
-    if (-not $LogFile) { Launch-Discord -WasRunning:$wasRunning }
 }
 
 function Install-VencordPrebuilt {
@@ -402,18 +349,6 @@ function Register-AndStartService {
 }
 
 function Remove-VencordIntegration {
-    $vencordPath = Find-VencordCheckout -Hint $VencordDir
-    if ($vencordPath -and (Get-Command pnpm -ErrorAction SilentlyContinue)) {
-        $pluginDestDir = Join-Path $vencordPath "src\userplugins\goLiveOpen"
-        if (Test-Path $pluginDestDir) {
-            $wasRunning = Stop-DiscordIfRunning
-            Remove-Item -Path $pluginDestDir -Recurse -Force
-            Invoke-VencordBuild -VencordPath $vencordPath
-            if (-not $LogFile -and $wasRunning) { Launch-Discord -WasRunning:$true }
-        }
-        return
-    }
-
     $vencordData = Join-Path $UserAppData "Vencord"
     $distDir = Join-Path $vencordData "dist"
     $backupDir = Join-Path $vencordData "dist.goliveopen-bak"
@@ -434,11 +369,6 @@ if (-not (Test-IsAdmin)) {
     if ($Action -eq "Install" -and -not $SkipConf -and -not $ConfPath) {
         $ConfPath = Select-ConfFile -InitialDir (Join-Path $env:USERPROFILE "Downloads")
     }
-    if (-not $VencordDir) {
-        $detected = Find-VencordCheckout -Hint ""
-        if ($detected) { $VencordDir = $detected }
-    }
-
     $tempLog = Join-Path $env:TEMP "goliveopen-$([guid]::NewGuid()).log"
     $argList = @(
         "-NoProfile", "-ExecutionPolicy", "Bypass",
@@ -454,7 +384,6 @@ if (-not (Test-IsAdmin)) {
     } elseif ($Action -eq "Install") {
         $argList += "-SkipConf"
     }
-    if ($VencordDir) { $argList += @("-VencordDir", "`"$VencordDir`"") }
     if ($SkipVencord) { $argList += "-SkipVencord" }
 
     Write-Host "Solicitando permissao de administrador..." -ForegroundColor Cyan
@@ -508,12 +437,7 @@ try {
 
             if (-not $SkipVencord) {
                 Write-Log "[4/4] Configurando plugin GoLiveOpen no Vencord..." "Green"
-                $vencordPath = Find-VencordCheckout -Hint $VencordDir
-                if ($vencordPath -and (Get-Command pnpm -ErrorAction SilentlyContinue)) {
-                    Install-VencordSourcePlugin -VencordPath $vencordPath
-                } else {
-                    Install-VencordPrebuilt
-                }
+                Install-VencordPrebuilt
             }
 
             Write-Log "" "White"
@@ -526,12 +450,7 @@ try {
 
             if (-not $SkipVencord) {
                 Write-Log "[2/3] Atualizando plugin GoLiveOpen no Vencord..." "Green"
-                $vencordPath = Find-VencordCheckout -Hint $VencordDir
-                if ($vencordPath -and (Get-Command pnpm -ErrorAction SilentlyContinue)) {
-                    Install-VencordSourcePlugin -VencordPath $vencordPath -PreferRemote
-                } else {
-                    Install-VencordPrebuilt
-                }
+                Install-VencordPrebuilt
             }
 
             Write-Log "[3/3] Verificando servico do tunel..." "Green"
