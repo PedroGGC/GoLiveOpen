@@ -277,11 +277,11 @@ function Install-VencordPrebuilt {
     $zipPath = Join-Path $env:TEMP "vencord-goliveopen-dist.zip"
     $shaPath = Join-Path $env:TEMP "vencord-goliveopen-dist.zip.sha256"
 
-    Write-Log "  Baixando plugin GoLiveOpen pre-compilado..." "Cyan"
+    Write-Log "  Baixando plugin GoLiveOpen..." "Cyan"
     Invoke-WebRequest -Uri $ReleaseDistUrl -OutFile $zipPath -UseBasicParsing
     Invoke-WebRequest -Uri $ReleaseShaUrl -OutFile $shaPath -UseBasicParsing
 
-    Write-Log "  Validando integridade (SHA-256) do plugin..." "Cyan"
+    Write-Log "  Validando integridade do plugin..." "Cyan"
     $expectedHash = ((Get-Content $shaPath -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
     $actualHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($expectedHash -ne $actualHash) {
